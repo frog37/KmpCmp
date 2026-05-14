@@ -211,19 +211,32 @@ sqldelight {
     }
 }
 
-// 将 sql.js 的 WASM 文件复制到 JS 资源目录，确保 webpack devServer 能正确提供该文件
-tasks.named<ProcessResources>("jsProcessResources") {
-    dependsOn(":kotlinNpmInstall")
-    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.wasm"))
-}
-
 // Room 插件配置
 room {
     // 设置数据库 Schema 导出的目录
     schemaDirectory("$projectDir/schemas")
 }
 
-// ========== 自动生成 JS 入口 HTML（避免手动维护 index.html）==========
+// 将 sql.js 的 WASM 文件复制到 JS 资源目录，确保 webpack devServer 能正确提供该文件
+// 说明：sql.js 使用 WebAssembly，需要同时提供 `sql-wasm.wasm`（二进制）
+//       和可选的 loader `sql-wasm.js`。如果浏览器无法访问 wasm 文件，
+//       会出现 404 或 "both async and sync fetching of the wasm failed" 的错误，
+//       导致 sql.js 初始化失败，进而使 `initSqlDriver(...).await()` 永远不返回，
+//       你的页面会一直显示加载指示器（就是你看到的转圈）。
+tasks.named<ProcessResources>("jsProcessResources") {
+    dependsOn(":kotlinNpmInstall")
+    // 将构建目录下的 sql.js 的 wasm 文件包含到 js 静态资源中，
+    // 以便 devServer / 静态服务器可以直接提供该文件。
+    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.wasm"))
+    // 如果需要，也可以把 loader js 一并复制出来：
+    // from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.js"))
+}
+
+// ========== 自动生成 JS 入口 HTML（避免手动维护 index.html）=========
+// 说明：此任务在构建时生成一个最小的 `index.html` 和 `styles.css`，
+//       用于开发服务器或简单部署。它默认只把 `composeApp.js` 注入页面，
+//       不会改动 wasm 的加载路径。因此必须确保 wasm 已被复制到
+//       页面可访问的位置（见上面的 `jsProcessResources`）。
 val generateJsIndexHtml = tasks.register<DefaultTask>("generateJsIndexHtml") {
     val outputDir = layout.buildDirectory.dir("generated/jsResources")
     val indexHtml = outputDir.get().file("index.html")
@@ -232,6 +245,8 @@ val generateJsIndexHtml = tasks.register<DefaultTask>("generateJsIndexHtml") {
 
     doLast {
         outputDir.get().asFile.mkdirs()
+        // 生成最小 HTML：仅加载你的 bundle。若你想通过 locateFile 指定 wasm
+        // 路径或在 HTML 中显式引入 sql-wasm.js，请在这里修改模板以先加载 sql-wasm.js。
         indexHtml.asFile.writeText(
             """
             |<!DOCTYPE html>
