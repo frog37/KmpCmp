@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find:*)",
+      "Bash(./gradlew:*)",
+      "Bash(cat:*)",
+      "WebSearch",
+      "Bash(jar tf:*)",
+      "Bash(curl:*)",
+      "Bash(open:*)",
+      "Bash(node --version)",
+      "Bash(npx:*)",
+      "Bash(node:*)",
+      "Bash(npm install:*)",
+      "Bash(unzip:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

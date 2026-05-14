@@ -1,0 +1,1 @@
+awk '/\[plugins\]/ {print; print "kotlinSerialization = { id = \"org.jetbrains.kotlin.plugin.serialization\", version.ref = \"kotlin\" }"; next} /\[libraries\]/ {print; print "kotlinx-serialization-json = { module = \"org.jetbrains.kotlinx:kotlinx-serialization-json\", version = \"1.8.0\" }"; next}1' gradle/libs.versions.toml > temp.toml && mv temp.toml gradle/libs.versions.toml

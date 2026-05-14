@@ -1,0 +1,1 @@
+awk '/\[versions\]/ {print; print "navigationCompose = \"2.8.0-alpha10\""; next} /\[libraries\]/ {print; print "navigation-compose = { module = \"org.jetbrains.androidx.navigation:navigation-compose\", version.ref = \"navigationCompose\" }"; next}1' gradle/libs.versions.toml > temp.toml && mv temp.toml gradle/libs.versions.toml
