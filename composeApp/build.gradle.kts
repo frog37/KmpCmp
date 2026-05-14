@@ -265,8 +265,8 @@ room {
 }
 
 // ========== 自动生成 JS 入口 HTML（避免手动维护 index.html）==========
-tasks.register<DefaultTask>("generateJsIndexHtml") {
-    val outputDir = layout.buildDirectory.dir("processedResources/js/main")
+val generateJsIndexHtml = tasks.register<DefaultTask>("generateJsIndexHtml") {
+    val outputDir = layout.buildDirectory.dir("generated/jsResources")
     val indexHtml = outputDir.get().file("index.html")
     val stylesCss = outputDir.get().file("styles.css")
     outputs.files(indexHtml, stylesCss)
@@ -307,9 +307,4 @@ tasks.register<DefaultTask>("generateJsIndexHtml") {
             """.trimMargin()
         )
     }
-}
-
-// 在 jsProcessResources 完成后自动生成 HTML/CSS，确保 webpack dev server 能找得到
-tasks.named("jsProcessResources").configure {
-    finalizedBy("generateJsIndexHtml")
 }

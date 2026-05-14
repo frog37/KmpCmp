@@ -1,5 +1,4 @@
 package com.example.kmpcmp
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.kmpcmp.webdb.WebDatabase
 import com.example.kmpcmp.webdb.Users
+import app.cash.sqldelight.driver.sqljs.initSqlDriver
+import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 
 // 应用主内容（JS 平台实际实现）
