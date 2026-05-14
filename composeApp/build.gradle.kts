@@ -194,53 +194,6 @@ kotlin {
     }
 }
 
-// ================== 全局依赖配置 (主要用于 Android) ==================
-dependencies {
-    // Compose UI 调试工具
-    debugImplementation(libs.compose.uiTooling)
-    // Android 核心 Kotlin 扩展
-    implementation(libs.androidx.core.ktx)
-    // Android 支持库 (AppCompat)
-    implementation(libs.androidx.appcompat)
-
-    // --- 网络请求库 Retrofit ---
-    // Retrofit 核心库，用于处理网络请求
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    // Retrofit Gson 转换器，用于自动将 JSON 数据解析为 Kotlin 对象
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
-
-    // --- 协程 ---
-    // 核心协程库，用于异步操作
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
-    // Android 平台协程支持
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-
-    // --- Jetpack Compose 核心和必要依赖 (Android 特定版本) ---
-    // 引入 Compose BOM (Bill of Materials) 以统一 Compose 库版本
-    val composeBom = platform("androidx.compose:compose-bom:2024.04.01")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
-
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    // 集成 Activity 和 Compose
-    implementation("androidx.activity:activity-compose:1.9.0")
-    // ViewModel 支持
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.0")
-
-    // 测试依赖
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-}
-
-
-
 // ================== Room 数据库 KSP 配置 ==================
 // 为不同平台启用 Room 的代码生成处理器
 dependencies {
@@ -256,6 +209,12 @@ sqldelight {
             packageName.set("com.example.kmpcmp.webdb")
         }
     }
+}
+
+// 将 sql.js 的 WASM 文件复制到 JS 资源目录，确保 webpack devServer 能正确提供该文件
+tasks.named<ProcessResources>("jsProcessResources") {
+    dependsOn(":kotlinNpmInstall")
+    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.wasm"))
 }
 
 // Room 插件配置
@@ -307,4 +266,49 @@ val generateJsIndexHtml = tasks.register<DefaultTask>("generateJsIndexHtml") {
             """.trimMargin()
         )
     }
+}
+
+// ================== 全局依赖配置 (主要用于 Android) ==================
+dependencies {
+    // Compose UI 调试工具
+    debugImplementation(libs.compose.uiTooling)
+    // Android 核心 Kotlin 扩展
+    implementation(libs.androidx.core.ktx)
+    // Android 支持库 (AppCompat)
+    implementation(libs.androidx.appcompat)
+
+    // --- 网络请求库 Retrofit ---
+    // Retrofit 核心库，用于处理网络请求
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    // Retrofit Gson 转换器，用于自动将 JSON 数据解析为 Kotlin 对象
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
+
+    // --- 协程 ---
+    // 核心协程库，用于异步操作
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+    // Android 平台协程支持
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // --- Jetpack Compose 核心和必要依赖 (Android 特定版本) ---
+    // 引入 Compose BOM (Bill of Materials) 以统一 Compose 库版本
+    val composeBom = platform("androidx.compose:compose-bom:2024.04.01")
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    // 集成 Activity 和 Compose
+    implementation("androidx.activity:activity-compose:1.9.0")
+    // ViewModel 支持
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0")
+    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.0")
+
+    // 测试依赖
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
 }

@@ -18,32 +18,39 @@ import kotlinx.coroutines.launch
 actual fun AppContent() {
     // 使用可变状态保存数据库实例，初始为 null（表示尚未准备好）
     var database by remember { mutableStateOf<WebDatabase?>(null) }
+    // 保存初始化失败的错误信息
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // LaunchedEffect(Unit) 是 Compose 的副作用 API，和这个 Composable 的“组合生命周期”绑定。
-    //
-    // 它的作用可以理解为：
-    // 1. 当这个页面第一次进入组合时，自动启动下面这段协程代码；
-    // 2. 这段初始化只执行一次，不会因为界面重组而重复执行；
-    // 3. 如果这个 Composable 离开组合，Compose 会自动取消这里启动的协程。
-    //
-    // 这里用它来初始化 SQLDelight 的 JS 驱动和数据库实例，是因为这属于“启动时要做一次的异步工作”，
-    // 不能直接写在 Composable 主体里，否则每次重组都可能重复创建 driver 和 database。
-    //
-    // 所以这行代码的意思就是：
-    // “请在页面首次显示时，启动一个由 Compose 管理的协程，完成数据库初始化”。
     LaunchedEffect(Unit) {
-        val driver = initSqlDriver(WebDatabase.Schema).await()
-        database = WebDatabase(driver)
+        try {
+            val driver = initSqlDriver(WebDatabase.Schema).await()
+            database = WebDatabase(driver)
+        } catch (e: Throwable) {
+            errorMessage = e.message ?: "数据库初始化失败"
+            println("数据库初始化失败: ${e.stackTraceToString()}")
+        }
     }
 
     val db = database
-    // 如果数据库尚未准备好，显示加载指示器；否则显示主界面
-    if (db == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    val err = errorMessage
+    when {
+        err != null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "初始化失败: $err",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
         }
-    } else {
-        SqlDelightDemoScreen(database = db)
+        db == null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        else -> {
+            SqlDelightDemoScreen(database = db)
+        }
     }
 }
 
