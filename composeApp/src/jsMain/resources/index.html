@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>KmpCmp</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="ComposeTarget"></canvas>
+
+  <!-- 先加载 sql.js 的 loader（与 index.html 放在同一目录） -->
+  <script src="sql-wasm.js"></script>
+  <script>
+    // 覆盖 initSqlJs，使其把 wasm 定位到当前目录（与 index.html 同级）
+    if (typeof window.initSqlJs === 'function') {
+      const _init = window.initSqlJs;
+      window.initSqlJs = function(cfg) {
+        cfg = cfg || {};
+        cfg.locateFile = cfg.locateFile || (file => file);
+        return _init(cfg);
+      }
+    }
+  </script>
+
+  <!-- 主 bundle（Kotlin/JS 输出） -->
+  <script src="composeApp.js"></script>
+</body>
+</html>
