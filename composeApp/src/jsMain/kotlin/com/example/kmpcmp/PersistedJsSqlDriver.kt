@@ -32,6 +32,7 @@ import kotlin.js.Promise
 //   同时允许在本类中添加额外的持久化/恢复逻辑（如 `saveUsers`、`loadUsers`）。
 // 例：等价于在类中持有 `private val delegate = JsSqlDriver(db)` 并将 `SqlDriver` 的方法转发给 `delegate`。
 // 设计意图：通过委托复用现有驱动，避免重复实现，同时能对行为进行包装或扩展。
+// 让构造函数保持 internal，可以强制外部优先走 create(schema) 完成建表后再拿到可用实例。
 class PersistedJsSqlDriver internal constructor(
     private val db: Database,
 ) : SqlDriver by JsSqlDriver(db) {

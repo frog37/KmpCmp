@@ -38,6 +38,7 @@ actual fun AppContent() {
 
             // 2. 从 localStorage 读取之前保存的用户数据并重新插入
             // 这样刷新页面后数据不会丢失，同时避开了 sql.js db.export() 的协程崩溃问题
+            // 这一步是“恢复层”，不会依赖浏览器快照，而是重新构建当前表的行数据。
             val oldUsers = PersistedJsSqlDriver.loadUsers()
             oldUsers.forEach { (name, age) ->
                 db.userQueries.insertUser(name, age)
@@ -137,6 +138,7 @@ fun SqlDelightDemoScreen(database: WebDatabase, driver: PersistedJsSqlDriver?) {
                         // 5. 将当前全部用户序列化保存到 localStorage
                         // 这是持久化的关键：完全绕过 sql.js 的 db.export()，
                         // 用纯 Kotlin 字符串操作，和协程零冲突
+                        // 所以页面刷新后仍然能通过上面的恢复逻辑把数据补回来。
                         val allUsers = userQueries.selectAll()
                             .executeAsList()
                             .map { it.name to it.age }

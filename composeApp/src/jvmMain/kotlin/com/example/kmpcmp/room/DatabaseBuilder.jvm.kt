@@ -12,6 +12,7 @@ actual fun getDatabase(): AppDatabase {
     // 确保父目录存在，否则数据库文件无法创建。
     dbFile.parentFile?.mkdirs()
     println(dbFile.absolutePath)
+    // 桌面端没有 Android Context，所以和 iOS 一样直接传文件路径，再通过 factory 初始化数据库实例。
     // 使用 Room 的 KMP 数据库构造器初始化实例。
     return Room.databaseBuilder<AppDatabase>(
         name = dbFile.absolutePath,

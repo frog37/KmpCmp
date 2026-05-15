@@ -44,6 +44,7 @@ actual fun getDatabase(): AppDatabase {
     //         factory: () -> T
     //     ): RoomDatabaseBuilder<T>
     //     ↑ iOS 的 API 签名没有 context，需要通过 factory lambda 来初始化
+    // 这里的 factory 会在 Room 需要创建数据库对象时回调 AppDatabaseCtor.initialize()。
     //
     // 【Android 能用 factory 吗？】
     // 答：不能。Android 版本的 Room.databaseBuilder 编译期就不允许这个参数。

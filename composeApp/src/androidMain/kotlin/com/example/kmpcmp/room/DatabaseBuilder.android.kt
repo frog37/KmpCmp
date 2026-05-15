@@ -15,6 +15,7 @@ actual fun getDatabase(): AppDatabase {
     val context = requireNotNull(androidContext) { "androidContext is null" }
     
     // 第二步：向 Android Context 请求数据库文件路径。
+    // 这里让数据库落在应用沙盒的标准 databases 目录中，符合 Android 的文件管理习惯。
     // getDatabasePath() 会返回应用沙盒内的标准数据库目录路径。
     // 这个位置是 /data/data/{packageName}/databases/my_app.db。
     val dbFile = context.getDatabasePath("my_app.db")
