@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.kmpcmp.webdb.WebDatabase
 import com.example.kmpcmp.webdb.Users
-import app.cash.sqldelight.driver.sqljs.initSqlDriver
-import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 
 // 应用主内容（JS 平台实际实现）
@@ -18,13 +16,16 @@ import kotlinx.coroutines.launch
 actual fun AppContent() {
     // 使用可变状态保存数据库实例，初始为 null（表示尚未准备好）
     var database by remember { mutableStateOf<WebDatabase?>(null) }
+    // 保存持久化驱动，用于在数据变更后导出保存
+    var driver by remember { mutableStateOf<PersistedJsSqlDriver?>(null) }
     // 保存初始化失败的错误信息
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
-            val driver = initSqlDriver(WebDatabase.Schema).await()
-            database = WebDatabase(driver)
+            val persistedDriver = PersistedJsSqlDriver.create(WebDatabase.Schema)
+            driver = persistedDriver
+            database = WebDatabase(persistedDriver)
         } catch (e: Throwable) {
             errorMessage = e.message ?: "数据库初始化失败"
             println("数据库初始化失败: ${e.stackTraceToString()}")
@@ -49,14 +50,14 @@ actual fun AppContent() {
             }
         }
         else -> {
-            SqlDelightDemoScreen(database = db)
+            SqlDelightDemoScreen(database = db, onPersist = { driver?.persist() })
         }
     }
 }
 
 // 演示 SQLDelight Web 数据库的主屏幕
 @Composable
-fun SqlDelightDemoScreen(database: WebDatabase) {
+fun SqlDelightDemoScreen(database: WebDatabase, onPersist: () -> Unit) {
     // 获取对 users 表的查询接口
     val userQueries = database.userQueries
 
@@ -114,6 +115,7 @@ fun SqlDelightDemoScreen(database: WebDatabase) {
                     coroutineScope.launch {
                         userQueries.insertUser(name, ageLong)
                         refreshUsers()
+                        onPersist()
                         // 插入成功后清空输入框
                         name = ""
                         age = ""
