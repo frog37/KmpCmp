@@ -150,6 +150,9 @@ kotlin {
             // 状态管理 (跨平台)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+
+            // Kotlinx Coroutines 核心库 (跨平台)
+            implementation(libs.kotlinx.coroutines.core)
         }
 
         nonJsMain.dependencies {
