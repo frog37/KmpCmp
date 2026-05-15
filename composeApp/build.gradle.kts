@@ -147,6 +147,12 @@ kotlin {
             implementation(libs.navigation.compose)
             implementation(libs.kotlinx.serialization.json)
 
+            // Ktor Client (跨平台核心)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.contentNegotiation)
+            implementation(libs.ktor.serialization.kotlinxJson)
+            implementation(libs.ktor.client.logging)
+
             // 状态管理 (跨平台)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
@@ -165,6 +171,9 @@ kotlin {
             // 嵌入 Compose 到 Android Activity
             implementation(libs.androidx.activity.compose)
 
+            // Ktor Android engine
+            implementation(libs.ktor.client.okhttp)
+
             // Android 平台推荐的 SQLite 实现 (替代 bundled)
         }
 
@@ -176,6 +185,9 @@ kotlin {
             // Swing 协程支持 (仅限桌面端)
             implementation(libs.kotlinx.coroutinesSwing)
 
+            // Ktor JVM engine
+            implementation(libs.ktor.client.cio)
+
             // 桌面端通常需要 bundled sqlite，因为桌面没有内置 SQLite
             // implementation(libs.sqlite.bundled) // 已经在 commonMain 中提供
         }
@@ -183,6 +195,9 @@ kotlin {
         // --- iOS 特定依赖 (如果未自动处理) ---
         // iOS 通常也需要 bundled sqlite
         nativeMain.dependencies {
+            // Ktor iOS engine
+            implementation(libs.ktor.client.darwin)
+
             // implementation(libs.sqlite.bundled) // 已经在 nonJsMain 中提供
         }
 
@@ -190,6 +205,9 @@ kotlin {
             implementation(libs.sqldelight.runtime)
             implementation(libs.sqldelight.sqljs.driver)
             implementation(npm("sql.js", "1.10.1"))
+
+            // Ktor JS engine
+            implementation(libs.ktor.client.js)
         }
     }
 }
@@ -247,37 +265,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     // Android 支持库 (AppCompat)
     implementation(libs.androidx.appcompat)
-
-    // --- 网络请求库 Retrofit ---
-    // Retrofit 核心库，用于处理网络请求
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    // Retrofit Gson 转换器，用于自动将 JSON 数据解析为 Kotlin 对象
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
-
-    // --- 协程 ---
-    // 核心协程库，用于异步操作
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
-    // Android 平台协程支持
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-
-    // --- Jetpack Compose 核心和必要依赖 (Android 特定版本) ---
-    // 引入 Compose BOM (Bill of Materials) 以统一 Compose 库版本
-    val composeBom = platform("androidx.compose:compose-bom:2024.04.01")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
-
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    // 集成 Activity 和 Compose
-    implementation("androidx.activity:activity-compose:1.9.0")
-    // ViewModel 支持
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.0")
 
     // 测试依赖
     testImplementation(libs.junit)

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.kmpcmp.nav.AppNavigation
 
 /**
  * 应用的根组件。
@@ -95,7 +96,7 @@ fun App() {
                 // - 非 JS 平台：显示 RoomDemoScreen（数据库演示）
                 // - JS 平台：显示 SqlDelightDemoScreen（持久化数据库演示）
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AppContent()
+                    AppNavigation()
                 }
             }
         }

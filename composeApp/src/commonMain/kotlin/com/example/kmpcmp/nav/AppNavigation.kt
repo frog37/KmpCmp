@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.kmpcmp.ktor.KtorTodoScreen
 
 /**
  * 整个应用程序的导航入口。
@@ -21,13 +22,24 @@ fun AppNavigation() {
         navController = navController,
         startDestination = Screen.Home
     ) {
-        
+
         // 3. 定义 "Home" 页面的路由和对应的 Composable 视图
         composable<Screen.Home> {
             HomeScreen(
                 onNavigateToDetail = { id ->
                     // 当需要前往 Detail 页时，直接传递对象
                     navController.navigate(Screen.Detail(id))
+                },
+                onNavigateToKtorTodo = {
+                    navController.navigate(Screen.KtorTodo)
+                },
+            )
+        }
+
+        composable<Screen.KtorTodo> {
+            KtorTodoScreen(
+                onPopBackStack = {
+                    navController.popBackStack()
                 }
             )
         }
@@ -37,7 +49,7 @@ fun AppNavigation() {
         composable<Screen.Detail> { backStackEntry ->
             // 从 backStackEntry 使用 toRoute 方法提取传递过来的真实对象
             val detail = backStackEntry.toRoute<Screen.Detail>()
-            
+
             DetailScreen(
                 id = detail.id,
                 onPopBackStack = {

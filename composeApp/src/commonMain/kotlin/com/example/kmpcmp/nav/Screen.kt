@@ -38,6 +38,17 @@ sealed class Screen {
     data object Home : Screen()
 
     /**
+     * Ktor Client 示例页面的路由标记。
+     *
+     * 这个页面不需要参数，因此使用 data object。
+     *
+     * 使用示例：
+     * - 跳转：navController.navigate(Screen.KtorTodo)
+     */
+    @Serializable
+    data object KtorTodo : Screen()
+
+    /**
      * 详情页的路由标记，接收一个整数参数 id。
      *
      * 参数说明：
