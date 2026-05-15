@@ -225,63 +225,19 @@ room {
 //       你的页面会一直显示加载指示器（就是你看到的转圈）。
 tasks.named<ProcessResources>("jsProcessResources") {
     dependsOn(":kotlinNpmInstall")
-    // 将构建目录下的 sql.js 的 wasm 文件包含到 js 静态资源中，
-    // 以便 devServer / 静态服务器可以直接提供该文件。
-    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.wasm"))
-    // 如果需要，也可以把 loader js 一并复制出来：
-    // from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.js"))
-}
-
-// ========== 自动生成 JS 入口 HTML（避免手动维护 index.html）=========
-// 说明：此任务在构建时生成一个最小的 `index.html` 和 `styles.css`，
-//       用于开发服务器或简单部署。它默认只把 `composeApp.js` 注入页面，
-//       不会改动 wasm 的加载路径。因此必须确保 wasm 已被复制到
-//       页面可访问的位置（见上面的 `jsProcessResources`）。
-val generateJsIndexHtml = tasks.register<DefaultTask>("generateJsIndexHtml") {
-    val outputDir = layout.buildDirectory.dir("generated/jsResources")
-    val indexHtml = outputDir.get().file("index.html")
-    val stylesCss = outputDir.get().file("styles.css")
-    outputs.files(indexHtml, stylesCss)
-
-    doLast {
-        outputDir.get().asFile.mkdirs()
-        // 生成最小 HTML：仅加载你的 bundle。若你想通过 locateFile 指定 wasm
-        // 路径或在 HTML 中显式引入 sql-wasm.js，请在这里修改模板以先加载 sql-wasm.js。
-        indexHtml.asFile.writeText(
-            """
-            |<!DOCTYPE html>
-            |<html lang="en">
-            |<head>
-            |    <meta charset="UTF-8">
-            |    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            |    <title>KmpCmp</title>
-            |    <link type="text/css" rel="stylesheet" href="styles.css">
-            |</head>
-            |<body>
-            |<canvas id="ComposeTarget"></canvas>
-            |<script type="application/javascript" src="composeApp.js"></script>
-            |</body>
-            |</html>
-            """.trimMargin()
-        )
-        stylesCss.asFile.writeText(
-            """
-            |html, body {
-            |    margin: 0;
-            |    padding: 0;
-            |    width: 100%;
-            |    height: 100%;
-            |    overflow: hidden;
-            |}
-            |canvas#ComposeTarget {
-            |    display: block;
-            |    width: 100%;
-            |    height: 100%;
-            |}
-            """.trimMargin()
-        )
+    // 将构建目录下的 sql.js 的 wasm 文件和 loader JS 复制到 JS 资源输出根目录。
+    // 这里不要再额外嵌套一层 `kotlin/`，因为 JS 目标的资源输出本身已经位于
+    // `.../build/js/packages/KmpCmp-composeApp/kotlin/`，如果再写入 `into("kotlin")`
+    // 就会变成 `kotlin/kotlin/sql-wasm.wasm`，浏览器会继续 404。
+    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.wasm")) {
+    }
+    from(rootProject.layout.buildDirectory.file("js/node_modules/sql.js/dist/sql-wasm.js")) {
     }
 }
+
+// NOTE: 不再自动生成 index.html；改为手动维护 `src/jsMain/resources/index.html`，
+// 以便我们可以精确控制 sql.js 的加载顺序和 locateFile。该文件会被 Gradle
+// 作为资源复制到输出目录供 devServer 使用。
 
 // ================== 全局依赖配置 (主要用于 Android) ==================
 dependencies {

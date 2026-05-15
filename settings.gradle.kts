@@ -12,9 +12,6 @@ gradle.beforeProject {
 }
 // --- 以上是新增内容 ---
 
-rootProject.name = "KmpCmp"
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
 pluginManagement {
     repositories {
         // 1. 优先使用阿里云镜像
