@@ -38,7 +38,9 @@ import kotlinx.coroutines.flow.*
 // 编译器不会再对使用这些实验性 API 报错，但你应承担相应的兼容性风险。
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CoroutineDemoScreen() {
+fun CoroutineDemoScreen(
+    onPopBackStack: () -> Unit = {}
+) {
     // rememberCoroutineScope 获取一个与当前 Composable 绑定的协程作用域
     // 当这个 Screen 退出页面（离开组合）时，scope 会自动取消所有正在运行的子协程
     // 这是防止内存泄漏的关键机制
@@ -50,6 +52,16 @@ fun CoroutineDemoScreen() {
         // spacedBy 让每个 item 之间自动有 16dp 的间距，无需手动写 Spacer
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // 顶部返回按钮
+        item {
+            OutlinedButton(
+                onClick = onPopBackStack,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("← 返回")
+            }
+        }
+
         // 每张卡片演示一个协程概念
         item { LaunchAndDelayCard(scope) }
         item { AsyncAwaitCard(scope) }

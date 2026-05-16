@@ -20,7 +20,10 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalMaterial3Api::class) // 标记：使用实验性 API 需要显式授权
 @Composable
-fun HomeScreen(onNavigateToDetail: (Int) -> Unit) {
+fun HomeScreen(
+    onNavigateToDetail: (Int) -> Unit,
+    onNavigateToCoroutine: () -> Unit,
+) {
     // Scaffold 提供了标准的 Material Design 布局结构（如 TopBar, Body, FAB 等）
     Scaffold(
         // 顶部应用栏：定义页面的标题和顶部样式
@@ -54,6 +57,12 @@ fun HomeScreen(onNavigateToDetail: (Int) -> Unit) {
             // 这里不直接执行导航，而是通知调用者“我想去详情页”，由调用者决定如何导航
             Button(onClick = { onNavigateToDetail(10086) }) {
                 Text("跳转到详情页 (带参数)")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(onClick = onNavigateToCoroutine) {
+                Text("进入 Coroutine 示例")
             }
         }
     }

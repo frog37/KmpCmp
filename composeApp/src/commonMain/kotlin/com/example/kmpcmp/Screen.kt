@@ -1,4 +1,4 @@
-package com.example.kmpcmp.nav
+package com.example.kmpcmp
 
 import kotlinx.serialization.Serializable
 
@@ -50,4 +50,8 @@ sealed class Screen {
      */
     @Serializable
     data class Detail(val id: Int) : Screen()
+
+    @Serializable
+    data object Coroutine : Screen()
 }
+

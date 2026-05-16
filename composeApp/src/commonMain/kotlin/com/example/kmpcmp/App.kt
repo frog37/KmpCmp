@@ -101,35 +101,10 @@ fun App() {
                 // 【第二部分】分隔符
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // 【第三部分】顶部标签页，用于切换不同演示模块
-                // TabRow 是 Material3 的标签导航组件，selectedTabIndex 控制当前选中的标签
-                var selectedTab by remember { mutableStateOf(0) }
-                val tabs = listOf("数据库演示", "协程演示")
-                PrimaryTabRow(selectedTabIndex = selectedTab) {
-                    tabs.forEachIndexed { index, title ->
-                        Tab(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            text = { Text(title) }
-                        )
-                    }
-                }
-
-                // 【第四部分】根据选中的标签显示对应内容
+                // 【第三部分】调用平台特定的内容实现
+                // AppContent() 会根据编译的目标平台执行对应的 actual 实现：
                 Box(modifier = Modifier.fillMaxSize()) {
-                    when (selectedTab) {
-                        0 -> {
-                            // AppContent() 会根据编译的目标平台执行对应的 actual 实现：
-                            // - 非 JS 平台：显示 RoomDemoScreen（数据库演示）
-                            // - JS 平台：显示 SqlDelightDemoScreen（持久化数据库演示）
-                            AppContent()
-                        }
-                        1 -> {
-                            // 显示协程交互式演示页面
-                            // CoroutineDemoScreen 完全用 commonMain 代码编写，在所有平台通用
-                            CoroutineDemoScreen()
-                        }
-                    }
+                    AppNavigation()
                 }
             }
         }
