@@ -9,10 +9,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.kmpcmp.coroutines.CoroutineDemoScreen
 
 /**
  * 应用的根组件。
@@ -26,27 +33,31 @@ import androidx.compose.ui.unit.dp
  *
  * 【跨平台调用链】
  * 1. Android:
- *    MainActivity.onCreate() 
+ *    MainActivity.onCreate()
  *    → setContent { App() }
- *    → App() 调用 AppContent()
+ *    → App() 显示 TabRow，用户选择“数据库演示”或“协程演示”
+ *    → 选择“数据库演示”时调用 AppContent()
  *    → nonJsMain/AppContent.kt 的 actual 实现 → RoomDemoScreen
  *
  * 2. iOS:
- *    MainViewController() 
+ *    MainViewController()
  *    → ComposeUIViewController { App() }
- *    → App() 调用 AppContent()
+ *    → App() 显示 TabRow，用户选择“数据库演示”或“协程演示”
+ *    → 选择“数据库演示”时调用 AppContent()
  *    → nonJsMain/AppContent.kt 的 actual 实现 → RoomDemoScreen
  *
  * 3. JVM/Desktop:
- *    main() 
+ *    main()
  *    → application { Window { App() } }
- *    → App() 调用 AppContent()
+ *    → App() 显示 TabRow，用户选择“数据库演示”或“协程演示”
+ *    → 选择“数据库演示”时调用 AppContent()
  *    → nonJsMain/AppContent.kt 的 actual 实现 → RoomDemoScreen
  *
  * 4. Web/JS:
- *    main() 
+ *    main()
  *    → ComposeViewport { App() }
- *    → App() 调用 AppContent()
+ *    → App() 显示 TabRow，用户选择“数据库演示”或“协程演示”
+ *    → 选择“数据库演示”时调用 AppContent()
  *    → jsMain/AppContent.js.kt 的 actual 实现 → SqlDelightDemoScreen
  *
  * 【MaterialTheme 的作用】
@@ -92,10 +103,8 @@ fun App() {
 
                 // 【第三部分】调用平台特定的内容实现
                 // AppContent() 会根据编译的目标平台执行对应的 actual 实现：
-                // - 非 JS 平台：显示 RoomDemoScreen（数据库演示）
-                // - JS 平台：显示 SqlDelightDemoScreen（持久化数据库演示）
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AppContent()
+                    AppNavigation()
                 }
             }
         }
