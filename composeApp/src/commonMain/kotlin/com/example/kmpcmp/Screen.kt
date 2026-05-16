@@ -37,6 +37,12 @@ sealed class Screen {
     @Serializable
     data object Home : Screen()
 
+    @Serializable
+    data object AppContent : Screen()
+
+    @Serializable
+    data object IntentDemo : Screen()
+
     /**
      * Ktor Client 示例页面的路由标记。
      *

@@ -24,6 +24,8 @@ fun HomeScreen(
     onNavigateToDetail: (Int) -> Unit,
     onNavigateToCoroutine: () -> Unit,
     onNavigateToKtorTodo: () -> Unit,
+    onNavigateToAppContent: () -> Unit,
+    onNavigateToIntentDemo: () -> Unit,
 ) {
     // Scaffold 提供了标准的 Material Design 布局结构（如 TopBar, Body, FAB 等）
     Scaffold(
@@ -70,6 +72,18 @@ fun HomeScreen(
 
             Button(onClick = onNavigateToKtorTodo) {
                 Text("进入 Ktor Client 示例")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(onClick = onNavigateToAppContent) {
+                Text("进入 DataBase 示例")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(onClick = onNavigateToIntentDemo) {
+                Text("进入 Intent 示例")
             }
         }
     }

@@ -5,11 +5,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.example.kmpcmp.nav.DetailScreen
-import com.example.kmpcmp.nav.HomeScreen
+import com.example.kmpcmp.AppContent
 import com.example.kmpcmp.Screen
 import com.example.kmpcmp.coroutines.CoroutineDemoScreen
+import com.example.kmpcmp.intent.IntentDemoScreen
 import com.example.kmpcmp.ktor.KtorTodoScreen
+import com.example.kmpcmp.nav.DetailScreen
+import com.example.kmpcmp.nav.HomeScreen
 
 /**
  * 整个应用程序的导航入口。
@@ -39,6 +41,12 @@ fun AppNavigation() {
                 },
                 onNavigateToKtorTodo = {
                     navController.navigate(Screen.KtorTodo)
+                },
+                onNavigateToAppContent = {
+                    navController.navigate(Screen.AppContent)
+                },
+                onNavigateToIntentDemo = {
+                    navController.navigate(Screen.IntentDemo)
                 },
             )
         }
@@ -72,6 +80,14 @@ fun AppNavigation() {
                     navController.popBackStack()
                 }
             )
+        }
+
+        composable<Screen.AppContent> {
+            AppContent()
+        }
+
+        composable<Screen.IntentDemo> {
+            IntentDemoScreen()
         }
     }
 }
