@@ -7,6 +7,8 @@ import android.net.Uri
 import android.util.Log
 import android.widget.Toast
 
+var androidContext: Context? = null
+
 /**
  * **Android 平台 Intent 实现** (androidMain)
  *
@@ -28,7 +30,6 @@ import android.widget.Toast
  * - androidContext 是 var（可变），因为它需要在 MainActivity.onCreate() 中赋值
  * - 如果是 val（不可变），无法赋值就无法运行
  */
-var androidContext: Context? = null
 
 /**
  * **打开 URL - Android 实现**
@@ -52,6 +53,7 @@ var androidContext: Context? = null
  *
  * @param url 要打开的网址，例如 "https://www.android.com"
  */
+
 actual fun openUrl(url: String) {
     // 获取全局保存的 Context
     val ctx = androidContext
