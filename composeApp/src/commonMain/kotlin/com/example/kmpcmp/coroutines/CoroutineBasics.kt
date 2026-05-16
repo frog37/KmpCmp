@@ -3,6 +3,7 @@ package com.example.kmpcmp.coroutines
 // Coroutines 文档见: docs/coroutines-overview.md（包含各平台实现与注意事项）
 
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
 /**
@@ -264,4 +265,176 @@ fun createCounterStateFlow(): MutableStateFlow<Int> {
  */
 fun createAutoCountdownStateFlow(start: Int = 30): MutableStateFlow<Int> {
     return MutableStateFlow(start)
+}
+
+/**
+ * ============================================================================
+ * 【Channel：跨平台的"消息队列"】
+ * ============================================================================
+ *
+ * 在 Android 开发中，Handler + Looper + MessageQueue 是实现后台线程消息队列的经典方案。
+ * 但在 KMP（Kotlin Multiplatform）项目中，Handler/Looper 是 Android 专属 API，
+ * 无法在 iOS、Desktop、Web 等平台使用。
+ *
+ * Kotlin Coroutines 提供的 Channel 是完美的跨平台替代方案：
+ *
+ * 【Channel vs Handler/Looper 概念映射】
+ * ┌─────────────────────────┬─────────────────────────────────────────────┐
+ * │ Channel                 │ MessageQueue（消息队列）                      │
+ * │ channel.send(msg)       │ handler.sendMessage(msg)                    │
+ * │ channel.receive()       │ looper 轮询分发 + handler.handleMessage     │
+ * │ for (msg in channel)    │ while(true) { msg = queue.next(); ... }     │
+ * │ Channel.BUFFERED        │ MessageQueue 的容量限制                      │
+ * │ launch(Dispatchers.XX)  │ 创建带 Looper 的线程（HandlerThread）        │
+ * │ withContext(Main)       │ 通过主线程 Handler 回传结果到 UI              │
+ * └─────────────────────────┴─────────────────────────────────────────────┘
+ *
+ * 【Channel 的优势】
+ * - 跨平台：一套代码跑在 Android、iOS、Desktop、Web 上
+ * - 类型安全：Channel 的类型参数限制只能发送特定类型的消息，编译期检查
+ * - 挂起而非阻塞：channel.receive() 是挂起函数，不会阻塞线程
+ * - 结构化并发：Channel 和 worker 协程的生命周期由 CoroutineScope 管理
+ */
+
+/**
+ * 消息类型枚举，对应 Android Handler 中的 msg.what（消息标识）
+ *
+ * 在 Handler 时代，我们用 Int 常量（如 MSG_UPDATE_UI = 1）标识消息类型，
+ * 容易传错数字、遗漏分支。Kotlin 的枚举提供了编译期类型安全。
+ */
+enum class WorkerMsgType {
+    START_TASK   // 开始处理一个新任务
+}
+
+/**
+ * 消息数据类，对应 Android 的 Message 对象
+ *
+ * 在 Handler 时代，数据通过 msg.obj 传递，类型是 Any，需要手动装箱拆箱和类型转换。
+ * Kotlin 的 data class 让每条消息自带类型化的数据字段，安全且清晰。
+ *
+ * @param type 消息类型，用 when(msg.type) 分发处理（等价于 Handler 的 when(msg.what)）
+ * @param data 携带的数据，类型是 String，对应 Handler 的 msg.obj
+ */
+data class WorkerMessage(
+    val type: WorkerMsgType,
+    val data: String = ""
+)
+
+/**
+ * 启动一个后台工作队列（Channel 版 HandlerThread）
+ *
+ * 创建一个 Channel 作为消息队列，并启动一个后台协程不断从 Channel 中接收任务
+ * 并按顺序处理。处理过程中的状态变化通过回调通知调用方。
+ *
+ * 与 Handler 版本的 when(msg.what) 对应：
+ * - Handler：用 Int 常量标识消息类型，msg.what 判断分支
+ * - Channel：用枚举 WorkerMsgType 标识消息类型，when(msg.type) 判断分支
+ * - 优势：枚举是类型安全的，编译器会检查是否覆盖所有分支，无法传错消息类型
+ *
+ * @param scope    协程作用域，用于启动后台 worker 协程
+ * @param onStatus 状态回调函数，格式：(String) -> Unit
+ *                  表示"接收一个 String 参数，返回 Unit（无返回值）"的函数类型。
+ *                  当后台 worker 处理任务状态发生变化时，这个回调会被调用，
+ *                  调用方在回调里更新 UI 状态（如显示"处理中"或"完成"）。
+ *                  回调已经在主线程（Dispatchers.Main）上执行，可以直接安全地操作 Compose State。
+ * @return 返回一个 Channel，调用方通过 send() 向队列投递任务
+ */
+fun startBackgroundWorker(
+    scope: CoroutineScope,
+    onStatus: (String) -> Unit
+): Channel<WorkerMessage> {
+    // 创建一个带缓冲的 Channel，类型为 WorkerMessage
+    // 相当于一个有容量限制的 MessageQueue，但只能放入 WorkerMessage 类型的消息
+    val channel = Channel<WorkerMessage>(capacity = Channel.BUFFERED)
+
+    // 在后台线程启动 worker 协程，不断从 Channel 接收并处理任务
+    // Dispatchers 是 Kotlin 协程的调度器，决定协程在哪个线程/线程池上执行：
+    // - Dispatchers.Main：主线程（UI 线程），用于更新 UI。在 JS 平台等同于 Default。
+    // - Dispatchers.Default：适用于 CPU 密集型任务，线程数 = CPU 核心数（至少为 2）。
+    // - Dispatchers.IO：适用于 IO 密集型任务（如网络请求、文件读写），线程数更多。
+    // - Dispatchers.Unconfined：不限制，在调用者线程启动，遇到第一个挂起点后可能切换线程。
+    // 这里用 Default 是因为 worker 做的是计算密集型处理（模拟耗时计算）。
+    scope.launch(Dispatchers.Default) {
+        // for (msg in channel) 是挂起循环：
+        // - 当 Channel 为空时，协程挂起等待，不阻塞线程
+        // - 当有新消息到来时，协程恢复，处理任务
+        // - 当 Channel 被关闭时，循环自动结束
+        for (msg in channel) {
+            // when(msg.type) 等价于 Android Handler 的 when(msg.what)
+            // 根据消息类型分发给不同的处理逻辑
+            when (msg.type) {
+                WorkerMsgType.START_TASK -> {
+                    val taskName = msg.data
+
+                    // 通知主线程：开始处理
+                    // withContext 是挂起函数，临时切换协程的执行上下文（线程）。
+                    // Dispatchers.Main 表示"切换到主线程（UI 线程）"。
+                    // 为什么必须切回主线程？因为 onStatus 回调里会修改 Compose 的 mutableStateOf，
+                    // 而 Compose 的状态更新必须在主线程上执行，否则会崩溃（和 Android 的"只能在主线程更新 UI"一个道理）。
+                    // withContext 块执行完毕后，协程会自动恢复回原来的上下文（Dispatchers.Default），
+                    // 继续执行后面的 delay(1500)，整个过程不会阻塞任何线程。
+                    withContext(Dispatchers.Main) {
+                        onStatus("⏳ 后台处理中: $taskName")
+                    }
+
+                    // 模拟耗时处理（在后台线程执行，不卡 UI）
+                    delay(1500)
+
+                    // 通知主线程：处理完成
+                    // 再次切回主线程调用 onStatus，显示"✅ 完成"
+                    withContext(Dispatchers.Main) {
+                        onStatus("✅ 完成: $taskName")
+                    }
+                }
+            }
+        }
+    }
+
+    return channel
+}
+
+/**
+ * 创建一个绑定到主线程的 Channel（等价于 Android 的 mainHandler）
+ *
+ * 【为什么需要主线程 Channel？】
+ * 在 Android Handler 时代，我们有两种 Handler：
+ * - 后台 Handler：绑定后台线程 Looper，处理耗时任务
+ * - 主线程 Handler：绑定主线程 Looper，更新 UI
+ *
+ * 对应到协程中：
+ * - 后台 Channel：startBackgroundWorker() 中的 Channel（后台协程接收处理）
+ * - 主线程 Channel：本函数创建的 Channel（主线程协程接收处理）
+ *
+ * 【trySend() vs send() 对比】
+ * ┌──────────────────────┬──────────────────────────────────────────────────┐
+ * │ channel.send()       │ 挂起函数，必须在协程中调用。如果 Channel 已满，     │
+ * │                      │ 协程挂起等待，不阻塞线程。                         │
+ * ├──────────────────────┼──────────────────────────────────────────────────┤
+ * │ channel.trySend()    │ 普通函数，不需要协程。如果 Channel 有空间，立即     │
+ * │                      │ 放入队列返回 success；如果已满，立即返回 failure。   │
+ * │                      │ 不会阻塞，也不会挂起。                              │
+ * └──────────────────────┴──────────────────────────────────────────────────┘
+ *
+ * 【重要注意】trySend() 不是"阻塞直到处理完"，而是"非阻塞地放入队列"。
+ * 消息入队后，主线程的 for (msg in channel) 循环会在之后的某个 UI 帧异步处理。
+ * 这和 Handler.sendMessage() 行为完全一致——消息入队后，handleMessage 稍后异步执行。
+ *
+ * @param scope     协程作用域，用于启动主线程接收协程
+ * @param onMessage 消息回调，在主线程上被调用，可以直接安全地操作 Compose State
+ * @return 返回一个 Channel，调用方通过 trySend() 向主线程队列投递消息
+ */
+fun createMainThreadChannel(
+    scope: CoroutineScope,
+    onMessage: (String) -> Unit
+): Channel<String> {
+    val channel = Channel<String>(capacity = Channel.BUFFERED)
+
+    // 在主线程上启动协程接收消息（等价于 mainHandler.handleMessage）
+    scope.launch(Dispatchers.Main) {
+        for (msg in channel) {
+            onMessage(msg)
+        }
+    }
+
+    return channel
 }

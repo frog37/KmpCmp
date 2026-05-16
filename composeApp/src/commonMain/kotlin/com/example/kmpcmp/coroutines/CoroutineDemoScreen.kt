@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 
 /**
@@ -59,6 +60,8 @@ fun CoroutineDemoScreen() {
         item { WithContextCard(scope) }
         item { ExceptionHandlingCard(scope) }
         item { CancellationCard(scope) }
+        item { ChannelWorkerCard(scope) }
+        item { MainThreadChannelCard(scope) }
     }
 }
 
@@ -808,6 +811,196 @@ fun CancellationCard(scope: CoroutineScope) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.primary
         )
+    }
+}
+
+/**
+ * 卡片 8：Channel — 跨平台的"消息队列"
+ *
+ * 【概念说明】
+ * - Channel 是 Kotlin Coroutines 提供的跨平台"消息队列"。
+ * - 它是 Android Handler/Looper 机制的完美跨平台替代方案。
+ * - channel.send(msg) 投递消息，for (msg in channel) 接收并处理消息。
+ * - for (msg in channel) 会在 Channel 为空时挂起协程等待，不阻塞线程。
+ * - Channel 关闭时，for 循环自动结束。
+ *
+ * 【与 Android Handler/Looper 的对应关系】
+ * ┌────────────────────────┬────────────────────────────────────────────┐
+ * │ Channel                │ MessageQueue + Handler                     │
+ * │ channel.send(msg)      │ handler.sendMessage(msg)                   │
+ * │ for (msg in channel)   │ while(true) { msg = looper.queue.next() }  │
+ * │ Channel.BUFFERED       │ MessageQueue 容量                          │
+ * │ launch(Default)        │ HandlerThread（带 Looper 的后台线程）       │
+ * │ withContext(Main)      │ 通过主线程 Handler 回传结果到 UI            │
+ * └────────────────────────┴────────────────────────────────────────────┘
+ */
+@Composable
+fun ChannelWorkerCard(scope: CoroutineScope) {
+    // 状态：当前处理状态、待处理数量、已投递的任务 ID 计数器
+    var status by remember { mutableStateOf("点击按钮向后台工作队列投递任务") }
+    var pendingCount by remember { mutableStateOf(0) }
+    var taskId by remember { mutableStateOf(0) }
+
+    // 创建后台工作队列，只初始化一次
+    val channel = remember {
+        startBackgroundWorker(scope) { newStatus ->
+            status = newStatus
+            if (newStatus.startsWith("✅")) pendingCount--
+        }
+    }
+
+    // 页面销毁时关闭 Channel（虽然 scope 取消也会结束循环，但显式关闭更优雅）
+    DisposableEffect(Unit) {
+        onDispose { channel.close() }
+    }
+
+    DemoCard(title = "8. Channel — 跨平台消息队列（Handler/Looper 替代方案）") {
+        Text(
+            text = "Channel 是 KMP 中的\"消息队列\"：后台协程按顺序处理投递的任务。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 待处理任务数量
+        Text(
+            text = "📦 待处理任务: $pendingCount",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 当前处理状态
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodyLarge,
+            // 根据状态前缀动态选择颜色：
+            // - "✅"（完成）→ 使用主题主色 primary（通常是比较醒目的强调色，如蓝色），让用户一眼看到"完成了"
+            // - 其他（如"⏳ 后台处理中"）→ 使用 onSurfaceVariant（通常是较柔和的灰色），表示"进行中，尚未完成"
+            // MaterialTheme.colorScheme 是 Material Design 3 的颜色系统，自动适配明暗主题
+            color = if (status.startsWith("✅"))
+                MaterialTheme.colorScheme.primary
+            else
+                MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    taskId++
+                    pendingCount++
+                    // send() 是挂起函数，需要在协程中调用
+                    // 发送 WorkerMessage 对象，包含消息类型和任务名称
+                    // 等价于 Handler 的：Message.obtain().apply { what = MSG_START_TASK; obj = "任务#1" }
+                    scope.launch {
+                        channel.send(WorkerMessage(WorkerMsgType.START_TASK, "任务#$taskId"))
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("📤 投递任务")
+            }
+        }
+    }
+}
+
+/**
+ * 卡片 8b：主线程 Channel（mainHandler 的协程等价物）
+ *
+ * 【概念说明】
+ * - 卡片 8 展示了后台 Channel（后台 HandlerThread 的等价物）。
+ * - 本卡片展示主线程 Channel（主线程 Handler 的等价物）。
+ *
+ * 在 Android Handler 中：
+ * - 后台 HandlerThread 处理耗时任务
+ * - 主线程 Handler 接收结果并更新 UI
+ *
+ * 对应到协程中：
+ * - 后台协程（Dispatchers.Default）处理耗时任务
+ * - 主线程 Channel（Dispatchers.Main 上的 for 循环）接收消息更新 UI
+ *
+ * 【两种回传主线程的方式对比】
+ * ┌─────────────────────────┬─────────────────────────────────────────────┐
+ * │ withContext(Main)       │ 简单直接，单个后台协程偶尔回传结果时使用。        │
+ * │                         │ 不需要创建额外的 Channel。                      │
+ * ├─────────────────────────┼─────────────────────────────────────────────┤
+ * │ 主线程 Channel          │ 多个后台协程共用同一条汇报通道时使用。            │
+ * │                         │ 消息可排队、可去重，架构更清晰。                  │
+ * └─────────────────────────┴─────────────────────────────────────────────┘
+ *
+ * 【trySend() 的使用场景】
+ * - trySend() 是普通函数，不需要协程，适合在普通函数或回调中发送消息。
+ * - 如果 Channel 有空间 → 立即放入队列，返回 success。
+ * - 如果 Channel 已满 → 立即返回 failure，不会阻塞或挂起。
+ * - 注意：trySend() 只是把消息放入队列，主线程稍后异步处理，不是同步执行。
+ */
+@Composable
+fun MainThreadChannelCard(scope: CoroutineScope) {
+    var result by remember { mutableStateOf("点击按钮启动后台任务") }
+    var isRunning by remember { mutableStateOf(false) }
+
+    // 创建主线程 Channel，只初始化一次
+    val mainChannel = remember {
+        createMainThreadChannel(scope) { msg ->
+            result = msg
+            if (msg.startsWith("✅")) isRunning = false
+        }
+    }
+
+    // 页面销毁时关闭 Channel
+    DisposableEffect(Unit) {
+        onDispose { mainChannel.close() }
+    }
+
+    DemoCard(title = "8b. 主线程 Channel — mainHandler 的协程等价物") {
+        Text(
+            text = "后台协程通过主线程 Channel 回传结果，等价于 Android 的 mainHandler.sendMessage()。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = result,
+            style = MaterialTheme.typography.bodyLarge,
+            // 根据状态前缀动态选择颜色
+            color = if (result.startsWith("✅"))
+                MaterialTheme.colorScheme.primary
+            else
+                MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Button(
+            onClick = {
+                isRunning = true
+                result = "⏳ 后台任务运行中..."
+
+                // 启动后台协程
+                scope.launch(Dispatchers.Default) {
+                    // 模拟耗时处理
+                    delay(2000)
+                    // 通过主线程 Channel 回传结果
+                    // trySend() 是普通函数，不需要协程，立即将消息放入主线程 Channel 的队列
+                    // 主线程的 for (msg in channel) 循环会在之后的 UI 帧异步处理
+                    // 等价于 Android Handler：mainHandler.sendMessage(msg)
+                    mainChannel.trySend("✅ 任务完成，耗时 2 秒")
+                }
+            },
+            enabled = !isRunning,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (isRunning) "执行中..." else "启动后台任务")
+        }
     }
 }
 
