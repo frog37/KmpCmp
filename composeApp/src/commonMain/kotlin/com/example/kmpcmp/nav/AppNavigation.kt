@@ -36,14 +36,6 @@ fun AppNavigation() {
             )
         }
 
-        composable<Screen.KtorTodo> {
-            KtorTodoScreen(
-                onPopBackStack = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
         // 4. 定义 "Detail" 页面的路由
         // Navigation 内部已通过 Serialization 实现自动解析
         composable<Screen.Detail> { backStackEntry ->
@@ -54,6 +46,14 @@ fun AppNavigation() {
                 id = detail.id,
                 onPopBackStack = {
                     // 出栈返回上一个页面
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<Screen.KtorTodo> {
+            KtorTodoScreen(
+                onPopBackStack = {
                     navController.popBackStack()
                 }
             )

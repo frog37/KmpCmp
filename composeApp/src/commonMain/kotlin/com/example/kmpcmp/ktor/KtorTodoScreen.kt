@@ -96,10 +96,12 @@ fun KtorTodoScreen(
                         todo = null
 
                         try {
+                            // suspend 函数会挂起协程，直到网络请求完成后才恢复执行
                             todo = api.fetchTodo1()
                         } catch (t: Throwable) {
                             errorMessage = t.message ?: t.toString()
                         } finally {
+                            // finally 保证无论成功或异常，都在 fetchTodo1() 结束后执行
                             isLoading = false
                         }
                     }
@@ -126,6 +128,7 @@ fun KtorTodoScreen(
                 }
 
                 todo != null -> {
+                    // !! 是非空断言：告诉编译器我确定 todo 不为 null，直接解包为非空类型
                     val value = todo!!
                     Text(
                         text = "请求成功：\n" +

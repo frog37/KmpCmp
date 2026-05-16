@@ -188,6 +188,9 @@ kotlin {
             // Ktor JVM engine
             implementation(libs.ktor.client.cio)
 
+            // SLF4J 简单实现：让 Ktor Logging 插件在桌面端有地方输出日志
+            implementation(libs.slf4j.simple)
+
             // 桌面端通常需要 bundled sqlite，因为桌面没有内置 SQLite
             // implementation(libs.sqlite.bundled) // 已经在 commonMain 中提供
         }
