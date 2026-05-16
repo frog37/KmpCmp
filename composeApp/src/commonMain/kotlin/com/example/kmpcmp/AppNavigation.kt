@@ -83,11 +83,19 @@ fun AppNavigation() {
         }
 
         composable<Screen.AppContent> {
-            AppContent()
+            AppContent(
+                onPopBackStack = {
+                    navController.popBackStack()
+                }
+            )
         }
 
         composable<Screen.IntentDemo> {
-            IntentDemoScreen()
+            IntentDemoScreen(
+                onPopBackStack = {
+                    navController.popBackStack()
+                }
+            )
         }
     }
 }

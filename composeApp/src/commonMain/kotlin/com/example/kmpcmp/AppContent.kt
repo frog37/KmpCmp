@@ -47,4 +47,4 @@ import androidx.compose.runtime.Composable
  * - 不可以在 commonMain 中有其他平台特定的 actual 布局
  */
 @Composable
-expect fun AppContent()
+expect fun AppContent(onPopBackStack: () -> Unit)

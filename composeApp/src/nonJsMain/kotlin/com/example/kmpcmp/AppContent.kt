@@ -1,6 +1,17 @@
 package com.example.kmpcmp
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.example.kmpcmp.room.RoomDemoScreen
 import com.example.kmpcmp.room.getDatabase
 
@@ -42,12 +53,29 @@ import com.example.kmpcmp.room.getDatabase
  *   (AppNavigation.kt 算是详见上文的导航架构)
  * - RoomDemoScreen 是一个演示屏幕，演示客户样本的 CRUD 操作
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-actual fun AppContent() {
-    // [关键] 获取当前平台所对应的 Room 数据库实现
-    // getDatabase() 是一个 expect/actual 函数，不同平台会调用对应的 actual 实现
-    // - DatabaseBuilder.android.kt 提供 Android Room 数据库
-    // - DatabaseBuilder.ios.kt 提供 iOS Room 数据库
-    // - DatabaseBuilder.jvm.kt 提供 JVM Room 数据库
-    RoomDemoScreen(database = getDatabase())
+actual fun AppContent(onPopBackStack: () -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("DataBase 示例") },
+                navigationIcon = {
+                    Button(onClick = onPopBackStack) {
+                        Text("<-")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.Top,
+        ) {
+            RoomDemoScreen(database = getDatabase())
+        }
+    }
 }

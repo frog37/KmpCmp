@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * 恢复机制：创建新数据库 → 执行 Schema 建表 → 从 localStorage 读取旧数据 → 重新 INSERT。
  */
 @Composable
-actual fun AppContent() {
+actual fun AppContent(onPopBackStack: () -> Unit) {
     // 数据库实例，初始为 null 表示尚未初始化完成
     var database by remember { mutableStateOf<WebDatabase?>(null) }
     // PersistedJsSqlDriver 实例，用于在数据变更时调用 saveUsers()
@@ -72,6 +72,7 @@ actual fun AppContent() {
             SqlDelightDemoScreen(
                 database = db,
                 driver = driver,
+                onPopBackStack = onPopBackStack,
             )
         }
     }
@@ -84,7 +85,11 @@ actual fun AppContent() {
  * @param driver PersistedJsSqlDriver，用于在每次数据变更后持久化保存
  */
 @Composable
-fun SqlDelightDemoScreen(database: WebDatabase, driver: PersistedJsSqlDriver?) {
+fun SqlDelightDemoScreen(
+    database: WebDatabase,
+    driver: PersistedJsSqlDriver?,
+    onPopBackStack: () -> Unit,
+) {
     val userQueries = database.userQueries
 
     // 当前用户列表的 UI 状态
@@ -107,6 +112,15 @@ fun SqlDelightDemoScreen(database: WebDatabase, driver: PersistedJsSqlDriver?) {
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        OutlinedButton(
+            onClick = onPopBackStack,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("← 返回")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         Text("SQLDelight Web 数据库演示", style = MaterialTheme.typography.headlineSmall)
         Spacer(modifier = Modifier.height(16.dp))
 
