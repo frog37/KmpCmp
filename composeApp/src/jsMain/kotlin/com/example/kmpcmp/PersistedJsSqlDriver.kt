@@ -1,5 +1,7 @@
 package com.example.kmpcmp
 
+// Coroutines 文档见: docs/coroutines-overview.md（包含各平台实现与注意事项）
+
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.sqljs.Database

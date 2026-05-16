@@ -1,5 +1,7 @@
 package com.example.kmpcmp.coroutines
 
+// Coroutines 文档见: docs/coroutines-overview.md（包含各平台实现与注意事项）
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -135,7 +137,7 @@ suspend fun heavyComputation(): Int = withContext(Dispatchers.Default) {
     // 这段代码在 Dispatchers.Default 的线程池中执行
     // 不会阻塞主线程，因此 UI 保持流畅
     var sum = 0L
-    for (i in 1..2_000_000) {
+    for (i in 1..2_000_0000000) {
         sum += i
     }
     sum.toInt()
@@ -153,16 +155,50 @@ suspend fun heavyComputation(): Int = withContext(Dispatchers.Default) {
  * - 普通 Job 遵循“一个子协程失败，全部取消”的原则。
  * - SupervisorJob 遵循“子协程失败不影响兄弟协程”的原则。
  * - 在 ViewModel 中，viewModelScope 默认使用 SupervisorJob，因此一个网络请求失败不会导致其他请求被取消。
+ *
+ * 【为什么这里用 coroutineScope { } 而不是 scope.async？】
+ * - coroutineScope { } 会创建一个新的子作用域，异常被限制在这个子域内。
+ * - 在 Compose Desktop (macOS) 上，直接在 rememberCoroutineScope() 的 scope 上启动 async
+ *   并抛出异常，会与 Swing EDT + macOS RunLoop 发生交互死锁，导致整个应用卡住。
+ * - coroutineScope { async { }.await() } 这种写法更加安全，也符合结构化并发原则。
+ *
+ * 【为什么不把外层 scope 传进来，替代内部的 coroutineScope？】
+ * 1. 异常隔离被破坏：
+ *    - 如果函数签名为 coroutineWithErrorHandling(scope: CoroutineScope)，
+ *      内部用 scope.async { }.await()，异常会直接向上传播到外层的 scope。
+ *    - 外层 scope（如 rememberCoroutineScope()）一旦被取消，
+ *      该 scope 下所有正在运行的协程（包括其他卡片的任务）都会被连带取消。
+ * 2. 失去结构化并发的安全边界：
+ *    - coroutineScope { } 表示"这个任务是独立的子域，内部异常自己处理，不影响外界"。
+ *    - 传 scope 进去则变成"我的异常直接抛给外层 scope 去处理"，破坏了封装。
+ * 3. 何时可以传 scope：
+ *    - 只有当 coroutineWithErrorHandling 真的需要和外层 scope 同生共死时才传，
+ *      例如一组并行下载任务，其中一个失败整个组都应该取消。
+ *    - 但本例是一个独立的错误演示，用 coroutineScope { } 隔离异常才是正确做法。
+ *
+ * 【CancellationException 的特殊处理】
+ * - CancellationException 是协程取消时抛出的特殊异常，代表协程被正常取消，不是错误。
+ * - Kotlin 协程规范要求 CancellationException 必须重新抛出（throw e），不能被 catch 吞掉。
+ * - 如果吞掉 CancellationException，会导致协程状态异常，可能引发内存泄漏或不可预期行为。
  */
-suspend fun coroutineWithErrorHandling(scope: CoroutineScope): String {
+suspend fun coroutineWithErrorHandling(): String {
     return try {
-        scope.async {
-            delay(400)
-            // 模拟一个业务错误
-            throw IllegalStateException("模拟网络 500 错误")
-        }.await()
+        // coroutineScope { } 创建结构化子作用域，async 的异常被封装在 Deferred 里
+        coroutineScope {
+            val deferred = async {
+                delay(400)
+                // 模拟一个业务错误
+                throw IllegalStateException("模拟网络 500 错误")
+            }
+            // await() 时，Deferred 中封装的异常才会被重新抛出
+            deferred.await()
+        }
+    } catch (e: CancellationException) {
+        // 【必须重新抛出】CancellationException 代表协程被取消，不是真正的错误
+        // 如果吞掉它，协程框架会认为协程仍在运行，可能导致状态不一致
+        throw e
     } catch (e: Exception) {
-        // 捕获异常，返回友好提示而不是崩溃
+        // 捕获业务异常，返回友好提示而不是崩溃
         "⚠️ 捕获到异常: ${e::class.simpleName} - ${e.message}"
     }
 }
@@ -214,4 +250,18 @@ suspend fun cancellableLongTask(scope: CoroutineScope, onProgress: (Int) -> Unit
  */
 fun createCounterStateFlow(): MutableStateFlow<Int> {
     return MutableStateFlow(0)
+}
+
+/**
+ * 创建一个由后台协程自动驱动的倒计时 StateFlow
+ *
+ * 【为什么这个场景 mutableStateOf 做不到？】
+ * - mutableStateOf 是 Compose 层面的本地状态，只能定义在单个 Composable 内部。
+ * - 如果两个独立的子组件需要观察同一份状态，用 mutableStateOf 需要把状态提升到共同的父组件，
+ *   再通过参数层层传递，且后台协程更新时还要持有状态的引用，既不自然也不安全。
+ * - StateFlow 是独立的热流对象，可以被多个 Composable 同时 collectAsState()，
+ *   也能被后台协程安全地更新，是真正的跨层单一事实来源。
+ */
+fun createAutoCountdownStateFlow(start: Int = 30): MutableStateFlow<Int> {
+    return MutableStateFlow(start)
 }

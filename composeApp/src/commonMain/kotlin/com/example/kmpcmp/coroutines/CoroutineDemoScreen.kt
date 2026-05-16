@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -30,6 +31,10 @@ import kotlinx.coroutines.flow.*
  * │                         │ Flow 发射新值时，Compose 自动重组 UI。                │
  * └─────────────────────────┴────────────────────────────────────────────────────┘
  */
+// 说明：使用 `@OptIn(ExperimentalMaterial3Api::class)` 表示当前文件要使用
+// Material3 库中被标注为实验性的 API（ExperimentalMaterial3Api）。
+// Opt-in 意味着你知晓这些 API 可能不稳定、将来会改动或删除，
+// 编译器不会再对使用这些实验性 API 报错，但你应承担相应的兼容性风险。
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoroutineDemoScreen() {
@@ -49,6 +54,8 @@ fun CoroutineDemoScreen() {
         item { AsyncAwaitCard(scope) }
         item { ColdFlowCard(scope) }
         item { StateFlowCard() }
+        item { SharedAutoCountdownCard() }
+        item { BrokenMutableStateCountdownCard() }
         item { WithContextCard(scope) }
         item { ExceptionHandlingCard(scope) }
         item { CancellationCard(scope) }
@@ -163,8 +170,6 @@ fun AsyncAwaitCard(scope: CoroutineScope) {
  *
  * 【概念说明】
  * - Flow 是“冷”的：只有 collect 时才执行，每次 collect 都重新执行。
- * - 这里用 LaunchedEffect 启动一个协程来收集 Flow。
- * - 也可以用 scope.launch + collect，但 LaunchedEffect 更适合与 Composable 生命周期绑定。
  */
 @Composable
 fun ColdFlowCard(scope: CoroutineScope) {
@@ -184,6 +189,9 @@ fun ColdFlowCard(scope: CoroutineScope) {
 
         Button(
             onClick = {
+                // 如果已经在运行，立即返回：
+                // `return@Button` 是带标签的返回，表示退出传给 `Button` 的 `onClick` lambda，
+                // 而不是退出外层的 Composable 或函数。这样可以避免在任务运行时重复启动新的倒计时协程（防止并发重复触发）。
                 if (isRunning) return@Button
                 isRunning = true
                 currentValue = "⏳ 倒计时开始..."
@@ -191,7 +199,9 @@ fun ColdFlowCard(scope: CoroutineScope) {
                 // 启动协程收集 Flow
                 scope.launch {
                     // countdownFlow() 创建一个新的 Flow
-                    // collect { ... } 开始收集，此时 flow { ... } 内的代码才真正执行
+                    // 说明：`countdownFlow(start = 5, delayMs = 500)` 的含义是——
+                    // 起始值为 5，每隔 500ms 发射一个递减的值（5,4,3,2,1,0），
+                    // 发射到 0 后 Flow 完成并返回。
                     countdownFlow(start = 5, delayMs = 500).collect { value ->
                         currentValue = "🚀 倒计时: $value"
                     }
@@ -233,8 +243,14 @@ fun StateFlowCard() {
 
     // collectAsState 将 StateFlow<Int> 转换成 Compose 的 State<Int>
     // 当 counter.value 改变时，Compose 会自动重组，UI 会更新
+    // 说明：如果只是本 Composable 层面需要状态，也可以直接使用
+    // `var count by remember { mutableStateOf(0) }`，按钮修改 `count` 同样会触发 UI 更新。
+    // 区别要点：
+    // - StateFlow (热流)：适合在多个协程或不同层（ViewModel / 业务层）之间共享状态，
+    //   可在后台协程更新，使用 `collectAsState()` 将其桥接到 Compose；支持多个观察者。
+    // - mutableStateOf (Compose State)：是 Compose 层面的可观察状态，仅在 UI 层生效，
+    //   不适合作为跨协程/跨层的单一事实来源；从非主线程更新需注意线程安全。
     val count by counter.collectAsState()
-
     DemoCard(title = "4. StateFlow + collectAsState — 响应式状态") {
         Text(
             text = "StateFlow 是热流，适合管理页面状态。点击按钮改变值，UI 自动刷新。",
@@ -279,6 +295,337 @@ fun StateFlowCard() {
             }
         }
     }
+}
+
+/**
+ * 卡片 4b：StateFlow 跨组件共享 + 后台自动驱动
+ *
+ * 【核心对比：为什么 mutableStateOf 做不到？】
+ *
+ * 下面的 ❌ 错误尝试展示了如果你强行用 mutableStateOf 实现同样的效果，
+ * 会在编译期或运行期遇到什么问题。
+ *
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ ❌ 尝试 1：子组件直接访问父组件的 mutableStateOf 变量                          │
+ * ├─────────────────────────────────────────────────────────────────────────────┤
+ * │ @Composable fun Parent() {                                                  │
+ * │     var seconds by remember { mutableStateOf(30) }                          │
+ * │     TimerDigitDisplayBroken()   // 想让子组件显示 seconds                     │
+ * │ }                                                                           │
+ * │ @Composable fun TimerDigitDisplayBroken() {                                 │
+ * │     Text("$seconds")            // ❌ 编译报错：Unresolved reference 'seconds' │
+ * │ }                                                                           │
+ * │ 【原因】seconds 是 Parent 函数的局部变量，独立子 Composable 无权访问。         │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ ❌ 尝试 2：用 `by` 委托后的值传参 —— 只能传"值"，不能传"可观察性"               │
+ * ├─────────────────────────────────────────────────────────────────────────────┤
+ * │ @Composable fun Parent() {                                                  │
+ * │     var seconds by remember { mutableStateOf(30) }  // seconds 的类型是 Int   │
+ * │     TimerDigitDisplayWithValue(seconds)  // 传的是 Int，不是 MutableState     │
+ * │ }                                                                           │
+ * │ @Composable fun TimerDigitDisplayWithValue(seconds: Int) {                  │
+ * │     Text("$seconds")  // ✅ 能编译，但只能显示传入时的快照                      │
+ * │ }                                                                           │
+ * │ 【问题】子组件拿到的是 Int 值，不是可观察对象。父组件后续修改 seconds，         │
+ * │         不会自动触发这个深层子组件重组（除非父组件因其他原因重组并重新传参）。  │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────────────────────────────────────────────────────────────────────────┐
+ * │ ❌ 尝试 3：传 MutableState 对象本身 —— 能编译，但架构错误 + 线程风险            │
+ * ├─────────────────────────────────────────────────────────────────────────────┤
+ * │ @Composable fun Parent() {                                                  │
+ * │     val secondsState = remember { mutableStateOf(30) }                      │
+ * │     scope.launch {                                                          │
+ * │         while (secondsState.value > 0) {                                    │
+ * │             delay(1000)                                                     │
+ * │             secondsState.value--  // ⚠️ 运行时风险：后台协程修改 Compose State │
+ * │         }                                                                   │
+ * │     }                                                                       │
+ * │     TimerDigitDisplayWithState(secondsState)                                │
+ * │ }                                                                           │
+ * │ @Composable fun TimerDigitDisplayWithState(state: MutableState<Int>) {      │
+ * │     Text("${state.value}")                                                  │
+ * │ }                                                                           │
+ * │ 【问题】                                                                     │
+ * │ 1. 线程安全：在非主线程修改 mutableStateOf，某些平台会抛出异常。               │
+ * │ 2. API 污染：业务层子组件被迫依赖 Compose 内部类型 MutableState。              │
+ * │ 3. 写权限泄漏：子组件拿到了 MutableState，可以意外修改状态。                   │
+ * │ 4. 无法脱离 Compose：remember {} 只能在 Composable 中调用，ViewModel/业务层   │
+ * │    无法持有和更新这个状态。                                                   │
+ * └─────────────────────────────────────────────────────────────────────────────┘
+ *
+ * 【✅ StateFlow 的正确做法】
+ * - StateFlow 是独立的热流对象，不绑定任何 Composable 的生命周期。
+ * - 可以被后台协程安全更新（StateFlow.value 是线程安全的）。
+ * - 任意子组件通过 collectAsState() 独立订阅，互不干扰。
+ * - 可以在 ViewModel / 业务层创建和持有。
+ *
+ * 【本卡片演示】
+ * - 一个后台协程每 1 秒自动减 1（模拟计时器）。
+ * - 三个独立的子 Composable 同时观察同一个 StateFlow：
+ *   大数字、进度条、状态文字各自刷新，互不影响。
+ */
+@Composable
+fun SharedAutoCountdownCard() {
+    // StateFlow 是独立对象，可以被多个 Composable 共享观察
+    val timerFlow = remember { createAutoCountdownStateFlow(30) }
+    val scope = rememberCoroutineScope()
+    var isRunning by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+
+    DemoCard(title = "4b. 跨组件共享状态 — mutableStateOf 做不到") {
+        Text(
+            text = "后台协程自动倒计时，三个独立子组件同时观察同一个 StateFlow。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 三个子组件各自 collectAsState，观察同一个 StateFlow
+        TimerDigitDisplay(timerFlow = timerFlow)
+        Spacer(modifier = Modifier.height(8.dp))
+        TimerProgressBar(timerFlow = timerFlow, total = 30)
+        Spacer(modifier = Modifier.height(8.dp))
+        TimerStatusText(timerFlow = timerFlow)
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    job?.cancel()
+                    timerFlow.value = 30
+                    isRunning = true
+                    job = scope.launch {
+                        while (timerFlow.value > 0) {
+                            delay(1000)
+                            timerFlow.value = (timerFlow.value - 1).coerceAtLeast(0)
+                        }
+                        isRunning = false
+                    }
+                },
+                enabled = !isRunning,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("启动倒计时")
+            }
+            Button(
+                onClick = {
+                    job?.cancel()
+                    timerFlow.value = 30
+                    isRunning = false
+                },
+                enabled = isRunning || timerFlow.value != 30,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("重置")
+            }
+        }
+    }
+}
+
+/**
+ * 子组件 1：大数字显示
+ * 独立的 Composable，通过 collectAsState 观察外部传入的 StateFlow
+ */
+@Composable
+fun TimerDigitDisplay(timerFlow: StateFlow<Int>) {
+    val seconds by timerFlow.collectAsState()
+    Text(
+        text = seconds.toString().padStart(2, '0'),
+        style = MaterialTheme.typography.displayLarge,
+        color = if (seconds <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center
+    )
+}
+
+/**
+ * 子组件 2：进度条
+ * 独立的 Composable，同样观察同一个 StateFlow
+ */
+@Composable
+fun TimerProgressBar(timerFlow: StateFlow<Int>, total: Int) {
+    val seconds by timerFlow.collectAsState()
+    val progress = seconds / total.toFloat()
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth(),
+        color = if (seconds <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant
+    )
+}
+
+/**
+ * 子组件 3：状态文字
+ * 独立的 Composable，同样观察同一个 StateFlow
+ */
+@Composable
+fun TimerStatusText(timerFlow: StateFlow<Int>) {
+    val seconds by timerFlow.collectAsState()
+    val text = when {
+        seconds == 30 -> "等待启动..."
+        seconds == 0 -> "⏰ 时间到！"
+        seconds <= 5 -> "⚠️ 即将结束"
+        else -> "⏳ 倒计时进行中"
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center
+    )
+}
+
+/**
+ * ❌ 错误示范：强行用 mutableStateOf 实现跨组件共享 + 后台驱动
+ *
+ * 这段代码**能编译**，但存在以下致命问题：
+ * 1. 子组件接口被 Compose 内部类型 `MutableState<Int>` 污染
+ * 2. 后台协程直接持有 Compose State，生命周期和 UI 层耦合
+ *   remember { mutableStateOf(30) } 只能在 Composable 内部 创建。这意味着：
+ *
+ *   - 倒计时协程必须运行在 rememberCoroutineScope() 里
+ *   - 用户离开页面（Composable 离开组合）→ scope 取消 → 倒计时中断
+ *   - 业务逻辑被"焊死"在 UI 层，无法在 ViewModel 中复用或独立测试
+ *
+ *   如果是 StateFlow，计时逻辑可以在 ViewModel 或 Service 层 独立运行，页面进出不影响它。
+ *
+ * 3. 子组件拿到了状态的"写权限"，可能意外修改
+ *  * ┌─────────────────────────────────────────────────────────────────────────────┐
+ *  * │ 【补充：MutableStateFlow vs StateFlow 的关系】                                │
+ *  * ├─────────────────────────────────────────────────────────────────────────────┤
+ *  * │ 1. createAutoCountdownStateFlow() 返回的是 MutableStateFlow<Int>（可读可写）。│
+ *  * │    父组件中 val timerFlow = ... 的类型推断结果就是 MutableStateFlow，所以      │
+ *  * │    父组件里写 timerFlow.value = 30 能编译通过。                               │
+ *  * │                                                                             │
+ *  * │ 2. 传给子组件时，参数类型声明为 StateFlow<Int>（只读接口）。                   │
+ *  * │    MutableStateFlow 继承自 StateFlow，所以可以安全地上转型传入。               │
+ *  * │    但子组件看到的只有 StateFlow 的只读 API，没有 setter，                      │
+ *  * │    因此 timerFlow.value = ... 在子组件中会编译报错。                           │
+ *  * │                                                                             │
+ *  * │ 3. 类比：MutableStateFlow / StateFlow 的关系 = MutableList / List 的关系。     │
+ *  * │    父组件拿着 MutableList（能 add/remove），传给子组件时收窄为 List（只读），   │
+ *  * │    子组件就只能读不能写。                                                     │
+ *  * │                                                                             │
+ *  * │ 4. 如果故意把子组件参数写成 MutableStateFlow<Int>，技术上子组件也能改，         │
+ *  * │    但这就破坏了"单向数据流"的架构原则，属于错误用法。                           │
+ *  * └─────────────────────────────────────────────────────────────────────────────┘
+ *  
+ * 4. 无法在 ViewModel/业务层创建，因为 remember {} 只能在 Composable 中调用
+ *
+ * 对比 StateFlow 版本：
+ * - StateFlow：子组件接收 `StateFlow<Int>`，自己决定何时 `collectAsState()`
+ */
+ // 说明：使用 `@Suppress("unused")` 可抑制编译器或 IDE 对“未使用符号”的警告。
+ // 该注解常用于示例/演示函数或跨平台代码，函数可能不会在所有构建变体中被直接引用，
+ // 为避免产生噪音（例如提示或警告），在故意保留未被引用的示例函数上添加此注解。
+ @Suppress("unused")
+@Composable
+fun BrokenMutableStateCountdownCard() {
+    val secondsState = remember { mutableStateOf(30) }
+    val scope = rememberCoroutineScope()
+    var isRunning by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+
+    DemoCard(title = "❌ mutableStateOf 强行改写版（仅对比）") {
+        // 必须把 MutableState 对象本身传给每个子组件
+        BrokenTimerDigitDisplay(state = secondsState)
+        Spacer(modifier = Modifier.height(8.dp))
+        BrokenTimerProgressBar(state = secondsState, total = 30)
+        Spacer(modifier = Modifier.height(8.dp))
+        BrokenTimerStatusText(state = secondsState)
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    job?.cancel()
+                    secondsState.value = 30
+                    isRunning = true
+                    job = scope.launch {
+                        while (secondsState.value > 0) {
+                            delay(1000)
+                            secondsState.value--
+                        }
+                        isRunning = false
+                    }
+                },
+                enabled = !isRunning,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("启动倒计时")
+            }
+            Button(
+                onClick = {
+                    job?.cancel()
+                    secondsState.value = 30
+                    isRunning = false
+                },
+                enabled = isRunning || secondsState.value != 30,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("重置")
+            }
+        }
+    }
+}
+
+@Suppress("unused")
+@Composable
+fun BrokenTimerDigitDisplay(state: MutableState<Int>) {
+    val seconds = state.value
+    Text(
+        text = seconds.toString().padStart(2, '0'),
+        style = MaterialTheme.typography.displayLarge,
+        color = if (seconds <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center
+    )
+    // ❌ 问题：这个组件拿到了 MutableState，可以写 state.value = 999 破坏状态
+}
+
+@Suppress("unused")
+@Composable
+fun BrokenTimerProgressBar(state: MutableState<Int>, total: Int) {
+    val seconds = state.value
+    val progress = seconds / total.toFloat()
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxWidth(),
+        color = if (seconds <= 5) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant
+    )
+}
+
+@Suppress("unused")
+@Composable
+fun BrokenTimerStatusText(state: MutableState<Int>) {
+    val seconds = state.value
+    val text = when {
+        seconds == 30 -> "等待启动..."
+        seconds == 0 -> "⏰ 时间到！"
+        seconds <= 5 -> "⚠️ 即将结束"
+        else -> "⏳ 倒计时进行中"
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center
+    )
 }
 
 /**
@@ -363,7 +710,7 @@ fun ExceptionHandlingCard(scope: CoroutineScope) {
                     result = "⏳ 执行可能出错的操作..."
 
                     // coroutineWithErrorHandling 内部会抛出异常，但已被 try/catch 捕获
-                    result = coroutineWithErrorHandling(scope)
+                    result = coroutineWithErrorHandling()
 
                     isLoading = false
                 }
@@ -415,6 +762,9 @@ fun CancellationCard(scope: CoroutineScope) {
             Button(
                 onClick = {
                     // 先取消之前的任务（如果有）
+                    // 作用：防止用户快速连续点击"启动"按钮时产生多个并行长任务。
+                    // 每次点击都会取消旧任务（如果它还在运行），然后启动一个新的，
+                    // 保证同一时刻只有一个长任务在执行。
                     currentJob?.cancel()
                     isRunning = true
                     result = "⏳ 长任务运行中（共 20 步）..."

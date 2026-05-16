@@ -1,5 +1,7 @@
 package com.example.kmpcmp.room
 
+// Coroutines 文档见: docs/coroutines-overview.md（包含各平台实现与注意事项）
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
