@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.kmpcmp.coroutines.CoroutineDemoScreen
+import com.example.kmpcmp.nav.AppNavigation
 
 /**
  * 应用的根组件。
