@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      允许应用访问网络。
+      你的 Ktor Client 在 Android 上使用 OkHttp engine，发起 HTTPS 请求必须声明该权限。
+      否则在 DNS 解析 / 建连阶段会直接抛 SecurityException（你日志里看到的就是这个）。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

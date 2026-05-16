@@ -1,4 +1,4 @@
-package com.example.kmpcmp
+package com.example.kmpcmp.nav
 
 import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
@@ -9,6 +9,7 @@ import com.example.kmpcmp.nav.DetailScreen
 import com.example.kmpcmp.nav.HomeScreen
 import com.example.kmpcmp.Screen
 import com.example.kmpcmp.coroutines.CoroutineDemoScreen
+import com.example.kmpcmp.ktor.KtorTodoScreen
 
 /**
  * 整个应用程序的导航入口。
@@ -25,7 +26,7 @@ fun AppNavigation() {
         navController = navController,
         startDestination = Screen.Home
     ) {
-        
+
         // 3. 定义 "Home" 页面的路由和对应的 Composable 视图
         composable<Screen.Home> {
             HomeScreen(
@@ -35,6 +36,9 @@ fun AppNavigation() {
                 },
                 onNavigateToCoroutine = {
                     navController.navigate(Screen.Coroutine)
+                },
+                onNavigateToKtorTodo = {
+                    navController.navigate(Screen.KtorTodo)
                 },
             )
         }
@@ -56,6 +60,14 @@ fun AppNavigation() {
 
         composable<Screen.Coroutine> {
             CoroutineDemoScreen(
+                onPopBackStack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable<Screen.KtorTodo> {
+            KtorTodoScreen(
                 onPopBackStack = {
                     navController.popBackStack()
                 }
