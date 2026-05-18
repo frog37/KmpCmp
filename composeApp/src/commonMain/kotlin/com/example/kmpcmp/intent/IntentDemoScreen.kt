@@ -43,6 +43,10 @@ fun IntentDemoScreen(
             TopAppBar(
                 title = { Text("Intent 示例") },
                 navigationIcon = {
+                    // 类似 React Navigation 的 navigation.goBack()；通常由上层传入 navController.popBackStack() 来返回上一个页面。
+                    // 如果想实现类似 navigation.popToTop() 的效果，Compose Navigation 通常用
+                    // navController.navigate("home") { popUpTo(navController.graph.startDestinationId); launchSingleTop = true }
+                    // 或 navController.popBackStack("home", inclusive = false) 回到指定路由。
                     Button(onClick = onPopBackStack) {
                         Text("<-")
                     }
